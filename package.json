@@ -1,0 +1,51 @@
+{
+  "name": "sahih-be",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.12.0",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "typecheck": "tsc --build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "deadcode": "knip",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "dotenv -e .env -- pnpm --filter @sahih/db generate",
+    "db:migrate": "dotenv -e .env -- pnpm --filter @sahih/db migrate",
+    "db:seed": "dotenv -e .env -- pnpm --filter @sahih/db seed",
+    "db:seed:demo": "dotenv -e .env -- pnpm --filter @sahih/db seed:demo",
+    "db:normalize-addresses": "dotenv -e .env -- pnpm --filter @sahih/db normalize-addresses",
+    "db:reset-period": "dotenv -e .env -- pnpm --filter @sahih/db reset-period",
+    "agent:review": "dotenv -e .env -- pnpm --filter @sahih/agent review",
+    "agent:distribute": "dotenv -e .env -- pnpm --filter @sahih/agent distribute",
+    "build:packages": "tsc --build",
+    "indexer:dev": "dotenv -e .env -- pnpm --filter @sahih/indexer dev",
+    "indexer:start": "dotenv -e .env -- pnpm --filter @sahih/indexer start",
+    "indexer:views": "dotenv -e .env -- pnpm --filter @sahih/indexer db:create-views",
+    "worker:dev": "dotenv -e .env -- pnpm --filter @sahih/worker dev",
+    "worker:enqueue": "dotenv -e .env -- pnpm --filter @sahih/worker enqueue",
+    "demo:pipeline": "dotenv -e .env -- pnpm --filter @sahih/worker demo:pipeline",
+    "api:dev": "dotenv -e .env -- pnpm --filter @sahih/api dev",
+    "api:openapi": "dotenv -e .env -- pnpm --filter @sahih/api openapi"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.14.0",
+    "@types/node": "^22.9.0",
+    "dotenv-cli": "^11.0.0",
+    "eslint": "^9.14.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-n": "^17.13.2",
+    "eslint-plugin-perfectionist": "^4.0.2",
+    "eslint-plugin-security": "^3.0.1",
+    "eslint-plugin-sonarjs": "^2.0.4",
+    "globals": "^15.12.0",
+    "knip": "^5.36.0",
+    "prettier": "^3.3.3",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.14.0"
+  }
+}

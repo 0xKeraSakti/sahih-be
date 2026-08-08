@@ -1,0 +1,31 @@
+{
+  "name": "@sahih/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/server.js",
+  "scripts": {
+    "build": "tsc --build",
+    "dev": "tsx watch src/server.ts",
+    "openapi": "tsx scripts/generate-openapi.ts",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@hono/swagger-ui": "^0.6.1",
+    "@hono/zod-openapi": "^0.19.10",
+    "@sahih/chain": "workspace:*",
+    "@sahih/db": "workspace:*",
+    "@sahih/helpers": "workspace:*",
+    "bullmq": "^5.28.1",
+    "drizzle-orm": "^0.36.4",
+    "hono": "^4.6.10",
+    "ioredis": "^5.4.1",
+    "viem": "^2.37.12",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "yaml": "^2.6.1"
+  }
+}

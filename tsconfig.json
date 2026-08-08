@@ -1,0 +1,23 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/helpers"
+    },
+    {
+      "path": "./packages/db"
+    },
+    {
+      "path": "./packages/chain"
+    },
+    {
+      "path": "./packages/agent"
+    },
+    {
+      "path": "./apps/worker"
+    },
+    {
+      "path": "./apps/api"
+    }
+  ]
+}

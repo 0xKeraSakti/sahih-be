@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2023"
+    ],
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "types": [
+      "node"
+    ],
+    "ignoreDeprecations": "6.0",
+    "baseUrl": ".",
+    "paths": {
+      "@sahih/chain/abi": [
+        "../../packages/chain/src/abi/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "./src/**/*.ts",
+    "./ponder.config.ts",
+    "./ponder.schema.ts",
+    "./ponder-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

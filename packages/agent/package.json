@@ -1,0 +1,34 @@
+{
+  "name": "@sahih/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "review": "tsx src/cli.ts review",
+    "distribute": "tsx src/cli.ts distribute"
+  },
+  "dependencies": {
+    "@langchain/core": "^0.3.18",
+    "@langchain/langgraph": "^0.2.20",
+    "@langchain/openai": "^0.3.14",
+    "@sahih/chain": "workspace:*",
+    "@sahih/db": "workspace:*",
+    "@sahih/helpers": "workspace:*",
+    "drizzle-orm": "^0.36.4",
+    "unpdf": "^0.12.1",
+    "viem": "^2.37.12",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}

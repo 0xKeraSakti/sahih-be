@@ -1,0 +1,4328 @@
+openapi: 3.0.0
+info:
+  version: 0.1.0
+  title: Sahih API
+  description: |-
+    Konvensi yang berlaku di seluruh endpoint:
+
+    - Nominal rupiah: string bilangan bulat tanpa pemisah, mis. `"12000000"`.
+    - ID bigint: string, mis. `"42"`.
+    - Skor, persen, dan hitungan: number.
+    - Timestamp: string ISO 8601 UTC.
+    - Tanggal tanpa waktu: string `YYYY-MM-DD`.
+    - Alamat EVM: lowercase `0x` + 40 hex.
+    - Daftar berpaginasi: `{ items, page, limit, hasMore }`, tanpa `totalCount`.
+    - Error: `{ error, message, details, requestId }`.
+tags:
+  - name: Public
+    description: Tanpa sesi.
+  - name: Auth
+    description: Sign-In with Ethereum dan siklus hidup sesi.
+  - name: Investor
+    description: Butuh sesi dengan wallet terverifikasi.
+  - name: Issuer Portal
+    description: Endpoint untuk issuer yang sedang login.
+  - name: Admin
+    description: Endpoint internal, butuh role admin.
+  - name: Webhooks
+    description: Dipanggil server provider, bukan browser.
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sahih_session
+      description: Cookie sesi httpOnly yang diset oleh POST /auth/verify.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: "Alternatif dari cookie: Authorization: Bearer <token sesi>."
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          enum:
+            - true
+        apiVersion:
+          type: string
+          description: Versi kontrak API. FE memakainya untuk mendeteksi spec yang sudah basi.
+          example: 0.1.0
+      required:
+        - ok
+        - apiVersion
+    NonceResponse:
+      type: object
+      properties:
+        nonce:
+          type: string
+        expiresAt:
+          type: integer
+          description: Detik unix.
+          example: 1754812800
+        message:
+          type: string
+          description: Pesan SIWE siap tanda tangan.
+      required:
+        - nonce
+        - expiresAt
+        - message
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: not_found
+        message:
+          type: string
+        details:
+          type: object
+          nullable: true
+          additionalProperties:
+            nullable: true
+        requestId:
+          type: string
+      required:
+        - error
+        - message
+        - details
+        - requestId
+    VerifyResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Token sesi, juga diset sebagai cookie httpOnly.
+        address:
+          type: string
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        expiresAt:
+          type: integer
+          description: Detik unix.
+          example: 1754812800
+        isNewAccount:
+          type: boolean
+        role:
+          type: string
+          enum: &a1
+            - investor
+            - issuer
+            - admin
+      required:
+        - token
+        - address
+        - expiresAt
+        - isNewAccount
+        - role
+    SessionResponse:
+      type: object
+      properties:
+        address:
+          type: string
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        role:
+          type: string
+          enum: *a1
+        kycStatus:
+          type: string
+          enum: &a2
+            - unverified
+            - pending
+            - verified
+            - rejected
+        walletVerifiedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - address
+        - role
+        - kycStatus
+        - walletVerifiedAt
+    LogoutResponse:
+      type: object
+      properties:
+        loggedOut:
+          type: boolean
+          enum:
+            - true
+      required:
+        - loggedOut
+    PlatformStats:
+      type: object
+      properties:
+        activeIssuerCount:
+          type: integer
+        issuerCount:
+          type: integer
+        totalCirculatingSupply:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        totalDistributed:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        totalInvested:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        investorCount:
+          type: integer
+        aggregateVersion:
+          type: string
+      required:
+        - activeIssuerCount
+        - issuerCount
+        - totalCirculatingSupply
+        - totalDistributed
+        - totalInvested
+        - investorCount
+        - aggregateVersion
+    PublicIssuerItem:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        category:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        province:
+          type: string
+          nullable: true
+        contractAddress:
+          type: string
+          nullable: true
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        pricePerUnit:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        maxSupply:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        profitSharingRatio:
+          type: integer
+        isActive:
+          type: boolean
+        latestScore:
+          type: integer
+          nullable: true
+        circulatingSupply:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+      required:
+        - issuerId
+        - businessName
+        - category
+        - city
+        - province
+        - contractAddress
+        - pricePerUnit
+        - maxSupply
+        - profitSharingRatio
+        - isActive
+        - latestScore
+        - circulatingSupply
+    IssuerScoreSnapshot:
+      type: object
+      nullable: true
+      properties:
+        period:
+          type: string
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        score:
+          type: integer
+        avgRevenue:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        volatilityIndex:
+          type: integer
+        consistencyScore:
+          type: integer
+        scoringMethodVersion:
+          type: string
+      required:
+        - period
+        - score
+        - avgRevenue
+        - volatilityIndex
+        - consistencyScore
+        - scoringMethodVersion
+    OnChainTerms:
+      type: object
+      nullable: true
+      properties:
+        profitSharingRatio:
+          type: string
+        maxSupply:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        circulatingSupply:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        pricePerUnit:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        distributionPeriod:
+          type: string
+        transferRestricted:
+          type: boolean
+        active:
+          type: boolean
+      required:
+        - profitSharingRatio
+        - maxSupply
+        - circulatingSupply
+        - pricePerUnit
+        - distributionPeriod
+        - transferRestricted
+        - active
+      description: null kalau kontrak belum di-deploy atau RPC tidak bisa dihubungi.
+    IssuerProfile:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        category:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        province:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        contractAddress:
+          type: string
+          nullable: true
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        pricePerUnit:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        maxSupply:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        profitSharingRatio:
+          type: integer
+        isActive:
+          type: boolean
+        deployedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        latestScore:
+          $ref: "#/components/schemas/IssuerScoreSnapshot"
+        indexedSupply:
+          type: object
+          nullable: true
+          properties:
+            circulatingSupply:
+              type: string
+              pattern: ^\d+$
+              description: Nominal rupiah, bilangan bulat sebagai string.
+              example: "12000000"
+            holderCount:
+              type: string
+          required:
+            - circulatingSupply
+            - holderCount
+        onChainTerms:
+          $ref: "#/components/schemas/OnChainTerms"
+        remainingSupply:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+      required:
+        - issuerId
+        - businessName
+        - category
+        - city
+        - province
+        - description
+        - contractAddress
+        - pricePerUnit
+        - maxSupply
+        - profitSharingRatio
+        - isActive
+        - deployedAt
+        - latestScore
+        - indexedSupply
+        - onChainTerms
+        - remainingSupply
+    IssuerPerformance:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        scoreSeries:
+          type: array
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+                pattern: ^\d{4}-W\d{2}$
+                description: Periode mingguan zero-padded.
+                example: 2026-W32
+              startDate:
+                type: string
+                pattern: ^\d{4}-\d{2}-\d{2}$
+                example: 2026-08-03
+              score:
+                type: integer
+              avgRevenue:
+                type: string
+                pattern: ^\d+$
+                description: Nominal rupiah, bilangan bulat sebagai string.
+                example: "12000000"
+              volatilityIndex:
+                type: integer
+              consistencyScore:
+                type: integer
+            required:
+              - period
+              - startDate
+              - score
+              - avgRevenue
+              - volatilityIndex
+              - consistencyScore
+        revenueSeries:
+          type: array
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+                pattern: ^\d{4}-W\d{2}$
+                description: Periode mingguan zero-padded.
+                example: 2026-W32
+              startDate:
+                type: string
+                pattern: ^\d{4}-\d{2}-\d{2}$
+                example: 2026-08-03
+              totalRevenue:
+                type: string
+                pattern: ^\d+$
+                description: Nominal rupiah, bilangan bulat sebagai string.
+                example: "12000000"
+              qrisRevenue:
+                type: string
+                nullable: true
+                pattern: ^\d+$
+                description: Nominal rupiah, bilangan bulat sebagai string.
+                example: "12000000"
+              status:
+                type: string
+                enum: &a5
+                  - draft
+                  - submitted
+                  - under_review
+                  - approved
+                  - rejected
+                  - attested
+              flagged:
+                type: boolean
+            required:
+              - period
+              - startDate
+              - totalRevenue
+              - qrisRevenue
+              - status
+              - flagged
+        distributionSeries:
+          type: array
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+                pattern: ^\d{4}-W\d{2}$
+                description: Periode mingguan zero-padded.
+                example: 2026-W32
+              totalAmount:
+                type: string
+                pattern: ^\d+$
+                description: Nominal rupiah, bilangan bulat sebagai string.
+                example: "12000000"
+              status:
+                type: string
+                enum: &a4
+                  - pending
+                  - funded
+                  - distributing
+                  - completed
+                  - failed
+              distributedAt:
+                type: string
+                nullable: true
+                format: date-time
+                description: ISO 8601 UTC.
+                example: 2026-08-08T02:00:00.000Z
+              calculationRefHash:
+                type: string
+                pattern: ^0x[a-fA-F0-9]{64}$
+                example: "0x9f2c00000000000000000000000000000000000000000000000000000000abcd"
+            required:
+              - period
+              - totalAmount
+              - status
+              - distributedAt
+              - calculationRefHash
+      required:
+        - issuerId
+        - scoreSeries
+        - revenueSeries
+        - distributionSeries
+    IssuerAttestations:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        attestations:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                enum:
+                  - verification
+                  - score
+                  - distribution
+              period:
+                type: string
+                pattern: ^\d{4}-W\d{2}$
+                description: Periode mingguan zero-padded.
+                example: 2026-W32
+              attestationUid:
+                type: string
+                pattern: ^0x[a-fA-F0-9]{64}$
+                example: "0x9f2c00000000000000000000000000000000000000000000000000000000abcd"
+              attestedAt:
+                type: string
+                format: date-time
+                description: ISO 8601 UTC.
+                example: 2026-08-08T02:00:00.000Z
+            required:
+              - kind
+              - period
+              - attestationUid
+              - attestedAt
+      required:
+        - issuerId
+        - attestations
+    HoldingItem:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        balance:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        pricePerUnit:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        lastSyncedBlock:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+      required:
+        - issuerId
+        - businessName
+        - balance
+        - pricePerUnit
+        - lastSyncedBlock
+    PortfolioSummary:
+      type: object
+      properties:
+        totalInvested:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        totalReceived:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        roiBps:
+          type: integer
+          description: ROI dalam basis point.
+        issuerCount:
+          type: integer
+        totalUnits:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        profile:
+          type: object
+          nullable: true
+          properties:
+            kycStatus:
+              type: string
+              enum: *a2
+            displayName:
+              type: string
+              nullable: true
+          required:
+            - kycStatus
+            - displayName
+        holdings:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingItem"
+      required:
+        - totalInvested
+        - totalReceived
+        - roiBps
+        - issuerCount
+        - totalUnits
+        - profile
+        - holdings
+    HoldingsResponse:
+      type: object
+      properties:
+        holdings:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingItem"
+      required:
+        - holdings
+    DistributionReceivedItem:
+      type: object
+      properties:
+        period:
+          type: string
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        amount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        isRemainderApplied:
+          type: boolean
+        batchIndex:
+          type: integer
+        distributedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        calculationRefHash:
+          type: string
+          pattern: ^0x[a-fA-F0-9]{64}$
+          example: "0x9f2c00000000000000000000000000000000000000000000000000000000abcd"
+      required:
+        - period
+        - issuerId
+        - businessName
+        - amount
+        - isRemainderApplied
+        - batchIndex
+        - distributedAt
+        - calculationRefHash
+    PurchaseListItem:
+      type: object
+      properties:
+        purchaseId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        paidAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        units:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        status:
+          type: string
+          enum: &a3
+            - pending
+            - paid
+            - minting
+            - completed
+            - failed
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        completedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - purchaseId
+        - issuerId
+        - businessName
+        - paidAmount
+        - units
+        - status
+        - createdAt
+        - completedAt
+    InvestorProfile:
+      type: object
+      properties:
+        accountId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        displayName:
+          type: string
+          nullable: true
+        kycStatus:
+          type: string
+          enum: *a2
+      required:
+        - accountId
+        - displayName
+        - kycStatus
+    PurchaseQuote:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        paidAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        pricePerUnit:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        units:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        changeAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        totalPrice:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        supplyLimited:
+          type: boolean
+        remainingSupply:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        priceVersion:
+          type: string
+      required:
+        - issuerId
+        - paidAmount
+        - pricePerUnit
+        - units
+        - changeAmount
+        - totalPrice
+        - supplyLimited
+        - remainingSupply
+        - priceVersion
+    PurchaseBody:
+      type: object
+      properties:
+        issuerId:
+          type: string
+          example: UMKM-001
+        paidAmount:
+          anyOf:
+            - type: string
+              pattern: ^\d+$
+              description: Nominal rupiah, bilangan bulat sebagai string.
+              example: "12000000"
+            - type: integer
+              minimum: 0
+      required:
+        - issuerId
+        - paidAmount
+    PurchaseCreated:
+      type: object
+      properties:
+        purchaseId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        status:
+          type: string
+          enum: *a3
+        paymentSource:
+          type: string
+        units:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        changeAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        totalPrice:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        paymentInstruction:
+          type: object
+          properties:
+            method:
+              type: string
+              example: QRIS
+            reference:
+              type: string
+            amount:
+              type: string
+              pattern: ^\d+$
+              description: Yang harus dibayar adalah units * pricePerUnit, bukan paidAmount.
+              example: "12000000"
+            expiresInSeconds:
+              type: integer
+          required:
+            - method
+            - reference
+            - amount
+            - expiresInSeconds
+      required:
+        - purchaseId
+        - status
+        - paymentSource
+        - units
+        - changeAmount
+        - totalPrice
+        - paymentInstruction
+    PurchaseDetail:
+      type: object
+      properties:
+        purchaseId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        paidAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        pricePerUnit:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        units:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        changeAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        status:
+          type: string
+          enum: *a3
+        paymentSource:
+          type: string
+        error:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        paidAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        completedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - purchaseId
+        - issuerId
+        - businessName
+        - paidAmount
+        - pricePerUnit
+        - units
+        - changeAmount
+        - status
+        - paymentSource
+        - error
+        - createdAt
+        - paidAt
+        - completedAt
+    IssuerSelf:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        issuerId:
+          type: string
+        accountId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        contractAddress:
+          type: string
+          nullable: true
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        issuerWallet:
+          type: string
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        businessName:
+          type: string
+        category:
+          type: string
+          nullable: true
+        province:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        legalDocs:
+          nullable: true
+        profitSharingRatio:
+          type: integer
+        pricePerUnit:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        maxSupply:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        isActive:
+          type: boolean
+        deployedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        deletedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - id
+        - issuerId
+        - accountId
+        - contractAddress
+        - issuerWallet
+        - businessName
+        - category
+        - province
+        - city
+        - description
+        - profitSharingRatio
+        - pricePerUnit
+        - maxSupply
+        - isActive
+        - deployedAt
+        - deletedAt
+    IssuerProfileUpdated:
+      type: object
+      nullable: true
+      properties:
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        category:
+          type: string
+          nullable: true
+        province:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+      required:
+        - issuerId
+        - businessName
+        - category
+        - province
+        - city
+        - description
+    IssuerProfileBody:
+      type: object
+      properties:
+        businessName:
+          type: string
+          minLength: 1
+        category:
+          type: string
+          nullable: true
+        province:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+    QrisDailyResponse:
+      type: object
+      properties:
+        daily:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                pattern: ^\d{4}-\d{2}-\d{2}$
+                example: 2026-08-03
+              amount:
+                type: string
+                pattern: ^\d+$
+                description: Nominal rupiah, bilangan bulat sebagai string.
+                example: "12000000"
+              transactionCount:
+                type: string
+                example: "12"
+            required:
+              - date
+              - amount
+              - transactionCount
+      required:
+        - daily
+    ScoreHistoryResponse:
+      type: object
+      properties:
+        scores:
+          type: array
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+                pattern: ^\d{4}-W\d{2}$
+                description: Periode mingguan zero-padded.
+                example: 2026-W32
+              score:
+                type: integer
+              avgRevenue:
+                type: string
+                pattern: ^\d+$
+                description: Nominal rupiah, bilangan bulat sebagai string.
+                example: "12000000"
+              volatilityIndex:
+                type: integer
+              consistencyScore:
+                type: integer
+              deviation:
+                type: string
+                pattern: ^\d+$
+                description: Nominal rupiah, bilangan bulat sebagai string.
+                example: "12000000"
+              scoringMethodVersion:
+                type: string
+            required:
+              - period
+              - score
+              - avgRevenue
+              - volatilityIndex
+              - consistencyScore
+              - deviation
+              - scoringMethodVersion
+      required:
+        - scores
+    IssuerDistributionItem:
+      type: object
+      properties:
+        period:
+          type: string
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        totalAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        status:
+          type: string
+          enum: *a4
+        calculationRefHash:
+          type: string
+          pattern: ^0x[a-fA-F0-9]{64}$
+          example: "0x9f2c00000000000000000000000000000000000000000000000000000000abcd"
+        snapshotBlock:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        distributedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - period
+        - totalAmount
+        - status
+        - calculationRefHash
+        - snapshotBlock
+        - distributedAt
+    IssuerHolder:
+      type: object
+      properties:
+        holderAddress:
+          type: string
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        balance:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        firstPurchaseAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: null kalau token masuk lewat transfer, bukan pembelian.
+          example: 2026-08-08T02:00:00.000Z
+        totalReceived:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        lastSyncedBlock:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+      required:
+        - holderAddress
+        - balance
+        - firstPurchaseAt
+        - totalReceived
+        - lastSyncedBlock
+    IssuerHolderSummary:
+      type: object
+      properties:
+        holderCount:
+          type: integer
+        circulatingSupply:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        totalDistributed:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+      required:
+        - holderCount
+        - circulatingSupply
+        - totalDistributed
+    IssuerHoldersResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IssuerHolder"
+        page:
+          type: integer
+        limit:
+          type: integer
+        hasMore:
+          type: boolean
+        summary:
+          $ref: "#/components/schemas/IssuerHolderSummary"
+      required:
+        - items
+        - page
+        - limit
+        - hasMore
+        - summary
+    ReportListItem:
+      type: object
+      properties:
+        reportId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        period:
+          type: string
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        status:
+          type: string
+          enum: *a5
+        totalRevenue:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        qrisRevenue:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        deviation:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        consistencyScore:
+          type: integer
+          nullable: true
+        flagged:
+          type: boolean
+        submittedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        reviewedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - reportId
+        - period
+        - status
+        - totalRevenue
+        - qrisRevenue
+        - deviation
+        - consistencyScore
+        - flagged
+        - submittedAt
+        - reviewedAt
+    QrisComparison:
+      type: object
+      properties:
+        qrisRevenue:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        deviation:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        consistencyScore:
+          type: integer
+          nullable: true
+        flagged:
+          type: boolean
+      required:
+        - qrisRevenue
+        - deviation
+        - consistencyScore
+        - flagged
+    ReportMutationResult:
+      type: object
+      properties:
+        reportId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        period:
+          type: string
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        status:
+          type: string
+          enum: *a5
+        submittedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        qrisComparison:
+          $ref: "#/components/schemas/QrisComparison"
+      required:
+        - reportId
+        - period
+        - status
+        - qrisComparison
+    ReportBody:
+      type: object
+      properties:
+        period:
+          type: string
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        totalRevenue:
+          anyOf:
+            - type: string
+              pattern: ^\d+$
+              description: Nominal rupiah, bilangan bulat sebagai string.
+              example: "12000000"
+            - type: integer
+              minimum: 0
+        cashRevenue:
+          anyOf:
+            - type: string
+              pattern: ^\d+$
+              description: Nominal rupiah, bilangan bulat sebagai string.
+              example: "12000000"
+            - type: integer
+              minimum: 0
+        digitalRevenue:
+          anyOf:
+            - type: string
+              pattern: ^\d+$
+              description: Nominal rupiah, bilangan bulat sebagai string.
+              example: "12000000"
+            - type: integer
+              minimum: 0
+        notes:
+          type: string
+          nullable: true
+        attachmentIds:
+          type: array
+          items:
+            anyOf:
+              - type: string
+                pattern: ^\d+$
+                description: ID bigint sebagai string.
+                example: "42"
+              - type: integer
+                minimum: 0
+                exclusiveMinimum: true
+        asDraft:
+          type: boolean
+      required:
+        - period
+        - totalRevenue
+        - cashRevenue
+        - digitalRevenue
+    ReportAttachment:
+      type: object
+      properties:
+        attachmentId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        filename:
+          type: string
+        contentType:
+          type: string
+          enum:
+            - application/pdf
+            - image/jpeg
+            - image/png
+        sizeBytes:
+          type: integer
+        sha256:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - attachmentId
+        - filename
+        - contentType
+        - sizeBytes
+        - sha256
+        - uploadedAt
+    ReportReview:
+      type: object
+      nullable: true
+      properties:
+        decision:
+          type: string
+          enum: &a6
+            - approved
+            - rejected
+        reasoning:
+          type: string
+          nullable: true
+        concerns:
+          type: array
+          items:
+            type: string
+        decidedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        dryRun:
+          type: boolean
+          description: Kalau true, tidak ada attestation yang benar-benar terkirim meski keputusannya approved.
+      required:
+        - decision
+        - reasoning
+        - concerns
+        - decidedAt
+        - dryRun
+      description: null kalau agent belum pernah menjalankan review laporan itu.
+    ReportDetail:
+      type: object
+      properties:
+        reportId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        period:
+          type: string
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        status:
+          type: string
+          enum: *a5
+        totalRevenue:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        cashRevenue:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        digitalRevenue:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        notes:
+          type: string
+          nullable: true
+        submittedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        reviewedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        qrisComparison:
+          $ref: "#/components/schemas/QrisComparison"
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportAttachment"
+        review:
+          $ref: "#/components/schemas/ReportReview"
+      required:
+        - reportId
+        - period
+        - status
+        - totalRevenue
+        - cashRevenue
+        - digitalRevenue
+        - notes
+        - submittedAt
+        - reviewedAt
+        - qrisComparison
+        - attachments
+        - review
+    AdminReportItem:
+      type: object
+      properties:
+        reportId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        period:
+          type: string
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        status:
+          type: string
+          enum: *a5
+        totalRevenue:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        qrisRevenue:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        deviation:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        consistencyScore:
+          type: integer
+          nullable: true
+        flagged:
+          type: boolean
+        submittedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        reviewedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        hasAgentRun:
+          type: boolean
+      required:
+        - reportId
+        - issuerId
+        - businessName
+        - period
+        - status
+        - totalRevenue
+        - qrisRevenue
+        - deviation
+        - consistencyScore
+        - flagged
+        - submittedAt
+        - reviewedAt
+        - hasAgentRun
+    AdminPurchaseItem:
+      type: object
+      properties:
+        purchaseId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        issuerId:
+          type: string
+        holderAddress:
+          type: string
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        paidAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        pricePerUnit:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        units:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        changeAmount:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        status:
+          type: string
+          enum: *a3
+        paymentSource:
+          type: string
+        txHash:
+          type: string
+          nullable: true
+          pattern: ^0x[a-fA-F0-9]{64}$
+          example: "0x9f2c00000000000000000000000000000000000000000000000000000000abcd"
+        error:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        paidAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        completedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - purchaseId
+        - issuerId
+        - holderAddress
+        - paidAmount
+        - pricePerUnit
+        - units
+        - changeAmount
+        - status
+        - paymentSource
+        - txHash
+        - error
+        - createdAt
+        - paidAt
+        - completedAt
+    AdminIssuerItem:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        businessName:
+          type: string
+        accountId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        issuerWallet:
+          type: string
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        contractAddress:
+          type: string
+          nullable: true
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        profitSharingRatio:
+          type: integer
+        pricePerUnit:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        maxSupply:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        isActive:
+          type: boolean
+        deployedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        circulatingSupply:
+          type: string
+          pattern: ^\d+$
+          description: Nominal rupiah, bilangan bulat sebagai string.
+          example: "12000000"
+        holderCount:
+          type: integer
+        latestScore:
+          type: integer
+          nullable: true
+        pendingReportCount:
+          type: integer
+      required:
+        - issuerId
+        - businessName
+        - accountId
+        - issuerWallet
+        - contractAddress
+        - profitSharingRatio
+        - pricePerUnit
+        - maxSupply
+        - isActive
+        - deployedAt
+        - circulatingSupply
+        - holderCount
+        - latestScore
+        - pendingReportCount
+    GateSummary:
+      type: object
+      properties:
+        passed:
+          type: integer
+        failed:
+          type: integer
+        deferred:
+          type: integer
+      required:
+        - passed
+        - failed
+        - deferred
+    AgentRunItem:
+      type: object
+      properties:
+        runId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        graphName:
+          type: string
+          enum: &a7
+            - report_review
+            - distribution
+        issuerId:
+          type: string
+          nullable: true
+        period:
+          type: string
+          nullable: true
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        status:
+          type: string
+          enum: &a8
+            - running
+            - completed
+            - failed
+            - aborted
+        model:
+          type: string
+        promptVersion:
+          type: string
+        dryRun:
+          type: boolean
+        startedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        endedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        error:
+          type: string
+          nullable: true
+        decision:
+          type: string
+          nullable: true
+          enum: *a6
+        toolCallCount:
+          type: integer
+        gateSummary:
+          $ref: "#/components/schemas/GateSummary"
+      required:
+        - runId
+        - graphName
+        - issuerId
+        - period
+        - status
+        - model
+        - promptVersion
+        - dryRun
+        - startedAt
+        - endedAt
+        - error
+        - decision
+        - toolCallCount
+        - gateSummary
+    GateCheck:
+      type: object
+      properties:
+        check:
+          type: string
+        scope:
+          type: string
+        status:
+          type: string
+          enum:
+            - passed
+            - failed
+            - deferred
+        detail:
+          type: string
+      required:
+        - check
+        - scope
+        - status
+        - detail
+    GateVerdict:
+      type: object
+      nullable: true
+      properties:
+        method:
+          type: string
+        idempotencyKey:
+          type: string
+        allowed:
+          type: boolean
+        dryRun:
+          type: boolean
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/GateCheck"
+        evaluatedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - method
+        - idempotencyKey
+        - allowed
+        - dryRun
+        - checks
+        - evaluatedAt
+    AgentToolCall:
+      type: object
+      properties:
+        seq:
+          type: integer
+        toolName:
+          type: string
+        args:
+          nullable: true
+          description: jsonb apa adanya, nominal sudah berupa string.
+        result:
+          nullable: true
+        gateVerdict:
+          $ref: "#/components/schemas/GateVerdict"
+        durationMs:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+      required:
+        - seq
+        - toolName
+        - gateVerdict
+        - durationMs
+        - createdAt
+    AgentRunDetail:
+      type: object
+      properties:
+        runId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        graphName:
+          type: string
+          enum: *a7
+        issuerId:
+          type: string
+          nullable: true
+        period:
+          type: string
+          nullable: true
+          pattern: ^\d{4}-W\d{2}$
+          description: Periode mingguan zero-padded.
+          example: 2026-W32
+        status:
+          type: string
+          enum: *a8
+        model:
+          type: string
+        promptVersion:
+          type: string
+        helperVersions:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+        dryRun:
+          type: boolean
+        input:
+          nullable: true
+        output:
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        endedAt:
+          type: string
+          nullable: true
+          format: date-time
+          description: ISO 8601 UTC.
+          example: 2026-08-08T02:00:00.000Z
+        error:
+          type: string
+          nullable: true
+        decision:
+          type: object
+          nullable: true
+          properties:
+            decision:
+              type: string
+              enum: *a6
+            reasoning:
+              type: string
+              nullable: true
+            concerns:
+              type: array
+              items:
+                type: string
+            createdAt:
+              type: string
+              format: date-time
+              description: ISO 8601 UTC.
+              example: 2026-08-08T02:00:00.000Z
+          required:
+            - decision
+            - reasoning
+            - concerns
+            - createdAt
+        toolCalls:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentToolCall"
+      required:
+        - runId
+        - graphName
+        - issuerId
+        - period
+        - status
+        - model
+        - promptVersion
+        - helperVersions
+        - dryRun
+        - startedAt
+        - endedAt
+        - error
+        - decision
+        - toolCalls
+    EnqueuedResponse:
+      type: object
+      properties:
+        enqueued:
+          type: boolean
+          enum:
+            - true
+        jobId:
+          type: string
+      required:
+        - enqueued
+    ConfirmPaymentResponse:
+      type: object
+      properties:
+        purchaseId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        status:
+          type: string
+          enum: *a3
+      required:
+        - purchaseId
+        - status
+    CreateIssuerResponse:
+      type: object
+      properties:
+        issuerRowId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        issuerId:
+          type: string
+        accountId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+      required:
+        - issuerRowId
+        - issuerId
+        - accountId
+    CreateIssuerBody:
+      type: object
+      properties:
+        issuerId:
+          type: string
+          example: UMKM-001
+        walletAddress:
+          type: string
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        businessName:
+          type: string
+        category:
+          type: string
+          nullable: true
+        province:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        profitSharingRatio:
+          type: integer
+          description: Basis point, 1..10000.
+        pricePerUnit:
+          anyOf:
+            - type: string
+              pattern: ^\d+$
+              description: Nominal rupiah, bilangan bulat sebagai string.
+              example: "12000000"
+            - type: integer
+              minimum: 0
+        maxSupply:
+          anyOf:
+            - type: string
+              pattern: ^\d+$
+              description: Nominal rupiah, bilangan bulat sebagai string.
+              example: "12000000"
+            - type: integer
+              minimum: 0
+      required:
+        - issuerId
+        - walletAddress
+        - businessName
+        - profitSharingRatio
+        - pricePerUnit
+        - maxSupply
+    IssuerEnqueuedResponse:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        enqueued:
+          type: boolean
+          enum:
+            - true
+        jobId:
+          type: string
+      required:
+        - issuerId
+        - enqueued
+    PurchasePausedResponse:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        paused:
+          type: boolean
+        enqueued:
+          type: boolean
+          enum:
+            - true
+        jobId:
+          type: string
+      required:
+        - issuerId
+        - paused
+        - enqueued
+    IssuerActiveResponse:
+      type: object
+      properties:
+        issuerId:
+          type: string
+        isActive:
+          type: boolean
+      required:
+        - issuerId
+        - isActive
+    AccountRoleResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        walletAddress:
+          type: string
+          pattern: ^0x[a-f0-9]{40}$
+          description: Alamat EVM lowercase.
+          example: "0xab12000000000000000000000000000000000cd3"
+        role:
+          type: string
+          enum: *a1
+      required:
+        - id
+        - walletAddress
+        - role
+    KycStatusResponse:
+      type: object
+      properties:
+        accountId:
+          type: string
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        kycStatus:
+          type: string
+          enum: *a2
+      required:
+        - accountId
+        - kycStatus
+    PaymentWebhookResponse:
+      type: object
+      properties:
+        received:
+          type: boolean
+          enum:
+            - true
+        purchaseId:
+          type: string
+          nullable: true
+          pattern: ^\d+$
+          description: ID bigint sebagai string.
+          example: "42"
+        status:
+          type: string
+          description: paid, failed, duplicate_ignored, ignored_event_type, unknown_reference, atau status
+            order saat ini.
+          example: paid
+      required:
+        - received
+        - purchaseId
+        - status
+  parameters: {}
+paths:
+  /health:
+    get:
+      tags:
+        - Public
+      summary: Health check dan versi kontrak API
+      description: apiVersion dipakai FE untuk mendeteksi spec yang sudah basi terhadap server yang sedang
+        jalan.
+      responses:
+        "200":
+          description: Server hidup.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /auth/nonce:
+    get:
+      tags:
+        - Auth
+      summary: Meminta nonce dan pesan SIWE
+      parameters:
+        - schema:
+            type: string
+            pattern: ^0x[a-f0-9]{40}$
+            description: Alamat EVM lowercase.
+            example: "0xab12000000000000000000000000000000000cd3"
+          required: true
+          name: address
+          in: query
+      responses:
+        "200":
+          description: Nonce dan pesan siap tanda tangan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NonceResponse"
+        "400":
+          description: Alamat tidak valid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Terlalu banyak permintaan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/verify:
+    post:
+      tags:
+        - Auth
+      summary: Menukar pesan SIWE bertanda tangan dengan sesi
+      description: Sukses menyetel cookie httpOnly sahih_session sekaligus mengembalikan token.
+      requestBody:
+        description: Pesan SIWE dan signature-nya.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                signature:
+                  type: string
+                  pattern: ^0x[a-fA-F0-9]+$
+              required:
+                - message
+                - signature
+      responses:
+        "200":
+          description: Sesi dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyResponse"
+        "400":
+          description: Nonce, domain, chainId, atau signature tidak sah.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Body request tidak sesuai skema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Terlalu banyak permintaan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/session:
+    get:
+      tags:
+        - Auth
+      summary: Identitas sesi saat ini
+      description: walletVerifiedAt berupa ISO string, sama seperti timestamp lain di API ini.
+      security: &a9
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Identitas sesi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Mencabut sesi dan menghapus cookie
+      security: *a9
+      responses:
+        "200":
+          description: Sesi dicabut.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResponse"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /stats:
+    get:
+      tags:
+        - Public
+      summary: Statistik agregat platform
+      responses:
+        "200":
+          description: Statistik platform.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlatformStats"
+  /issuers:
+    get:
+      tags:
+        - Public
+      summary: Daftar issuer publik
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            enum:
+              - active
+              - inactive
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+          required: false
+          name: category
+          in: query
+      responses:
+        "200":
+          description: Daftar issuer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicIssuerItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+  /issuers/{issuerId}:
+    get:
+      tags:
+        - Public
+      summary: Profil satu issuer
+      description: onChainTerms dan remainingSupply bernilai null kalau kontrak belum di-deploy atau RPC
+        tidak bisa dihubungi; data indexer tetap dikembalikan.
+      parameters:
+        - schema:
+            type: string
+            example: UMKM-001
+          required: true
+          name: issuerId
+          in: path
+      responses:
+        "200":
+          description: Profil issuer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerProfile"
+        "404":
+          description: Issuer tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuers/{issuerId}/performance:
+    get:
+      tags:
+        - Public
+      summary: Deret skor, omzet, dan distribusi issuer
+      parameters:
+        - schema:
+            type: string
+            example: UMKM-001
+          required: true
+          name: issuerId
+          in: path
+        - schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            example: 2026-08-03
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            example: 2026-08-03
+          required: false
+          name: to
+          in: query
+      responses:
+        "200":
+          description: Deret performa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerPerformance"
+        "404":
+          description: Issuer tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuers/{issuerId}/attestations:
+    get:
+      tags:
+        - Public
+      summary: Daftar attestation on-chain issuer
+      parameters:
+        - schema:
+            type: string
+            example: UMKM-001
+          required: true
+          name: issuerId
+          in: path
+      responses:
+        "200":
+          description: Daftar attestation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerAttestations"
+        "404":
+          description: Issuer tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /me/portfolio:
+    get:
+      tags:
+        - Investor
+      summary: Ringkasan portofolio investor
+      security: *a9
+      responses:
+        "200":
+          description: Ringkasan portofolio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortfolioSummary"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Sesi ada tapi wallet belum terverifikasi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /me/holdings:
+    get:
+      tags:
+        - Investor
+      summary: Kepemilikan token per issuer
+      security: *a9
+      responses:
+        "200":
+          description: Daftar kepemilikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldingsResponse"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Sesi ada tapi wallet belum terverifikasi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /me/distributions:
+    get:
+      tags:
+        - Investor
+      summary: Bagi hasil yang pernah diterima
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Daftar bagi hasil.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DistributionReceivedItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Sesi ada tapi wallet belum terverifikasi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /me/purchases:
+    get:
+      tags:
+        - Investor
+      summary: Riwayat pembelian investor
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Riwayat pembelian.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PurchaseListItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Sesi ada tapi wallet belum terverifikasi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /me/profile:
+    put:
+      tags:
+        - Investor
+      summary: Memperbarui nama tampilan investor
+      security: *a9
+      requestBody:
+        description: Nama tampilan baru.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName:
+                  type: string
+                  nullable: true
+              required:
+                - displayName
+      responses:
+        "200":
+          description: Profil terbaru.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvestorProfile"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Body request tidak sesuai skema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /purchases/quote:
+    post:
+      tags:
+        - Investor
+      summary: Menghitung unit yang didapat dari sebuah nominal
+      description: Tidak membuat order. totalPrice adalah units * pricePerUnit.
+      security: *a9
+      requestBody:
+        description: Issuer dan nominal yang dibayar.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseBody"
+      responses:
+        "200":
+          description: Hasil perhitungan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseQuote"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Token belum di-deploy atau harga belum diset.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Body request tidak sesuai skema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /purchases:
+    post:
+      tags:
+        - Investor
+      summary: Membuat order pembelian
+      security: *a9
+      requestBody:
+        description: Issuer dan nominal yang dibayar.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PurchaseBody"
+      responses:
+        "201":
+          description: Order dibuat, menunggu pembayaran.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseCreated"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Issuer nonaktif, pembelian dijeda, atau token belum di-deploy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Nominal belum cukup untuk satu unit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Terlalu banyak permintaan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /purchases/{purchaseId}:
+    get:
+      tags:
+        - Investor
+      summary: Detail satu order milik investor
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: purchaseId
+          in: path
+      responses:
+        "200":
+          description: Detail order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseDetail"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Order tidak ditemukan atau bukan milikmu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me:
+    get:
+      tags:
+        - Issuer Portal
+      summary: Data issuer yang sedang login
+      security: *a9
+      responses:
+        "200":
+          description: Data issuer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerSelf"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/profile:
+    put:
+      tags:
+        - Issuer Portal
+      summary: Memperbarui profil issuer
+      security: *a9
+      requestBody:
+        description: Field yang ingin diubah.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssuerProfileBody"
+      responses:
+        "200":
+          description: Profil terbaru.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerProfileUpdated"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Body request tidak sesuai skema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/transactions:
+    get:
+      tags:
+        - Issuer Portal
+      summary: Rekap QRIS harian
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            example: 2026-08-03
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            example: 2026-08-03
+          required: false
+          name: to
+          in: query
+      responses:
+        "200":
+          description: Rekap harian.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QrisDailyResponse"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/score:
+    get:
+      tags:
+        - Issuer Portal
+      summary: Riwayat skor issuer
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            example: 2026-08-03
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            example: 2026-08-03
+          required: false
+          name: to
+          in: query
+      responses:
+        "200":
+          description: Riwayat skor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScoreHistoryResponse"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/distributions:
+    get:
+      tags:
+        - Issuer Portal
+      summary: Riwayat distribusi bagi hasil issuer
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Riwayat distribusi.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IssuerDistributionItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/holders:
+    get:
+      tags:
+        - Issuer Portal
+      summary: Daftar investor pemegang token issuer yang sedang login
+      description: Hanya memuat holder dengan saldo di atas nol, diurutkan saldo menurun dengan
+        holderAddress menaik sebagai tie-break. Isinya mengikuti blok yang sudah final, jadi pembeli
+        yang baru mint bisa belum muncul. Tidak memuat displayName maupun accountId investor.
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Daftar holder beserta ringkasannya.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerHoldersResponse"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/reports:
+    get:
+      tags:
+        - Issuer Portal
+      summary: Daftar laporan keuangan issuer
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+      responses:
+        "200":
+          description: Daftar laporan.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ReportListItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Issuer Portal
+      summary: Mengirim laporan keuangan periode
+      description: asDraft true melewati pemeriksaan periode selesai.
+      security: *a9
+      requestBody:
+        description: Isi laporan.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportBody"
+      responses:
+        "201":
+          description: Laporan tersimpan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportMutationResult"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Periode tidak ada di tabel periods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Sudah ada laporan aktif untuk periode ini.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Rincian omzet tidak berjumlah sama dengan total, atau periode belum selesai.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/reports/{reportId}:
+    get:
+      tags:
+        - Issuer Portal
+      summary: Detail laporan beserta alasan keputusan agent
+      description: "Blok review berisi keputusan agent terbaru untuk periode laporan ini, bernilai null
+        kalau agent belum pernah menjalankannya. Perhatikan dryRun: kalau true, keputusan approved
+        tidak punya bukti on-chain."
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: reportId
+          in: path
+      responses:
+        "200":
+          description: Detail laporan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDetail"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Laporan tidak ditemukan atau bukan milik issuer ini.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags:
+        - Issuer Portal
+      summary: Mengubah laporan draft atau yang ditolak
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: reportId
+          in: path
+      requestBody:
+        description: Isi laporan baru.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportBody"
+      responses:
+        "200":
+          description: Laporan diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportMutationResult"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Laporan tidak ditemukan atau bukan milik issuer ini.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Hanya draft dan rejected yang bisa diubah.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Body request tidak sesuai skema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Issuer Portal
+      summary: Menghapus laporan draft
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: reportId
+          in: path
+      responses:
+        "204":
+          description: Laporan dihapus.
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Laporan tidak ditemukan atau bukan milik issuer ini.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Hanya draft yang bisa dihapus.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/reports/{reportId}/submit:
+    post:
+      tags:
+        - Issuer Portal
+      summary: Mempromosikan draft menjadi submitted
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: reportId
+          in: path
+      responses:
+        "200":
+          description: Laporan disubmit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportMutationResult"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Laporan tidak ditemukan atau bukan milik issuer ini.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Hanya draft yang bisa disubmit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Periode belum selesai.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/reports/attachments:
+    post:
+      tags:
+        - Issuer Portal
+      summary: Mengunggah lampiran laporan
+      description: multipart/form-data dengan field "file". Tipe berkas diperiksa dari magic bytes isinya,
+        bukan dari nama atau Content-Type kiriman.
+      security: *a9
+      requestBody:
+        description: Berkas lampiran.
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+      responses:
+        "201":
+          description: Lampiran tersimpan dan belum terikat ke laporan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportAttachment"
+        "400":
+          description: Berkas kosong atau tipenya tidak didukung.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Ukuran berkas melebihi MAX_UPLOAD_BYTES.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Field file tidak ada di form.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/reports/attachments/{attachmentId}:
+    delete:
+      tags:
+        - Issuer Portal
+      summary: Menghapus lampiran yang belum terikat laporan
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: attachmentId
+          in: path
+      responses:
+        "204":
+          description: Lampiran dihapus.
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Lampiran tidak ada, bukan milikmu, atau sudah terikat ke laporan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /issuer/me/reports/attachments/{attachmentId}/download:
+    get:
+      tags:
+        - Issuer Portal
+      summary: Mengunduh berkas lampiran laporan
+      description: Mengembalikan byte berkas mentah, bukan JSON. Dikirim sebagai inline supaya FE bisa
+        menampilkan PDF di viewer dalam halaman. Lampiran yang tidak ada dan lampiran milik issuer
+        lain sama-sama dijawab 404 attachment_not_found, supaya keberadaan ID tidak bocor.
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: attachmentId
+          in: path
+      responses:
+        "200":
+          description: Byte berkas.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+                example: inline; filename="laporan-w32.pdf"
+              required: true
+            Cache-Control:
+              schema:
+                type: string
+                example: private, max-age=300
+              required: true
+            X-Content-Type-Options:
+              schema:
+                type: string
+                example: nosniff
+              required: true
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Sesi tidak ada atau kadaluarsa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role issuer, atau scope issuer tidak terselesaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Lampiran tidak ada atau bukan milik issuer ini.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/reports:
+    get:
+      tags:
+        - Admin
+      summary: Daftar laporan lintas issuer
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            enum: *a5
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            example: UMKM-001
+          required: false
+          name: issuerId
+          in: query
+      responses:
+        "200":
+          description: Daftar laporan.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminReportItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/purchases:
+    get:
+      tags:
+        - Admin
+      summary: Daftar order pembelian lintas issuer
+      description: txHash di-join dari onchain_transactions lewat purchases.tx_id, null kalau belum ada.
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            enum: *a3
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            example: UMKM-001
+          required: false
+          name: issuerId
+          in: query
+      responses:
+        "200":
+          description: Daftar order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminPurchaseItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/issuers:
+    get:
+      tags:
+        - Admin
+      summary: Daftar issuer termasuk yang belum di-deploy
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+            description: Memfilter contract_address IS NOT NULL.
+          required: false
+          name: deployed
+          in: query
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          required: false
+          name: active
+          in: query
+      responses:
+        "200":
+          description: Daftar issuer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminIssuerItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Admin
+      summary: Mendaftarkan issuer baru
+      security: *a9
+      requestBody:
+        description: Data issuer.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIssuerBody"
+      responses:
+        "201":
+          description: Issuer dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateIssuerResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: issuerId sudah terdaftar.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Body request tidak sesuai skema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/agent/runs:
+    get:
+      tags:
+        - Admin
+      summary: Daftar run agent
+      description: gateSummary dihitung dari gate_verdict.checks pada tool call yang punya verdict.
+      security: *a9
+      parameters:
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            enum: *a7
+          required: false
+          name: graphName
+          in: query
+        - schema:
+            type: string
+            enum: *a8
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            example: UMKM-001
+          required: false
+          name: issuerId
+          in: query
+      responses:
+        "200":
+          description: Daftar run.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AgentRunItem"
+                  page:
+                    type: integer
+                  limit:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                required:
+                  - items
+                  - page
+                  - limit
+                  - hasMore
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/agent/runs/{runId}:
+    get:
+      tags:
+        - Admin
+      summary: Detail satu run beserta seluruh jejak tool
+      description: args, result, dan gateVerdict diteruskan apa adanya dari kolom jsonb dengan nominal
+        berupa string. Jangan mem-parse ulang ke number.
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: runId
+          in: path
+      responses:
+        "200":
+          description: Detail run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRunDetail"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Run tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/agent/review/{reportId}:
+    post:
+      tags:
+        - Admin
+      summary: Mengantrikan review laporan oleh agent
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: reportId
+          in: path
+      responses:
+        "202":
+          description: Job masuk antrean.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnqueuedResponse"
+        "400":
+          description: reportId bukan angka.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/agent/distribute:
+    post:
+      tags:
+        - Admin
+      summary: Mengantrikan distribusi bagi hasil satu periode
+      security: *a9
+      requestBody:
+        description: Issuer dan periode yang akan didistribusikan.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                issuerId:
+                  type: string
+                periodCode:
+                  type: string
+              required:
+                - issuerId
+                - periodCode
+      responses:
+        "202":
+          description: Job masuk antrean.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnqueuedResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Body request tidak sesuai skema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/purchases/{purchaseId}/confirm-payment:
+    post:
+      tags:
+        - Admin
+      summary: Konfirmasi pembayaran manual
+      description: "Tetap ada berdampingan dengan webhook: berguna untuk demo dan pemulihan kalau webhook
+        provider gagal terkirim."
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: purchaseId
+          in: path
+      responses:
+        "202":
+          description: Order ditandai paid dan mint diantrikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmPaymentResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Order tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Hanya order pending yang bisa dikonfirmasi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/issuers/{issuerId}/deploy:
+    post:
+      tags:
+        - Admin
+      summary: Mengantrikan deploy kontrak token issuer
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            example: UMKM-001
+          required: true
+          name: issuerId
+          in: path
+      requestBody:
+        description: Nama dan simbol token.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tokenName:
+                  type: string
+                tokenSymbol:
+                  type: string
+              required:
+                - tokenName
+                - tokenSymbol
+      responses:
+        "202":
+          description: Job masuk antrean.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerEnqueuedResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Issuer tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Token sudah di-deploy, atau pricePerUnit dan maxSupply belum terisi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/issuers/{issuerId}/purchase-paused:
+    post:
+      tags:
+        - Admin
+      summary: Menjeda atau melanjutkan pembelian token issuer
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            example: UMKM-001
+          required: true
+          name: issuerId
+          in: path
+      requestBody:
+        description: Status jeda.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paused:
+                  type: boolean
+              required:
+                - paused
+      responses:
+        "202":
+          description: Job masuk antrean.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchasePausedResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Issuer tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Token issuer belum di-deploy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/issuers/{issuerId}/active:
+    post:
+      tags:
+        - Admin
+      summary: Mengaktifkan atau menonaktifkan issuer
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            example: UMKM-001
+          required: true
+          name: issuerId
+          in: path
+      requestBody:
+        description: Status aktif.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                isActive:
+                  type: boolean
+              required:
+                - isActive
+      responses:
+        "200":
+          description: Status issuer terbaru.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerActiveResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Issuer tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/accounts/{accountId}/role:
+    post:
+      tags:
+        - Admin
+      summary: Mengubah role akun
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: accountId
+          in: path
+      requestBody:
+        description: Role baru.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum: *a1
+              required:
+                - role
+      responses:
+        "200":
+          description: Akun terbaru.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountRoleResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Akun tidak ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/accounts/{accountId}/kyc:
+    post:
+      tags:
+        - Admin
+      summary: Mengubah status KYC akun
+      security: *a9
+      parameters:
+        - schema:
+            type: string
+            pattern: ^\d+$
+            description: ID bigint sebagai string.
+            example: "42"
+          required: true
+          name: accountId
+          in: path
+      requestBody:
+        description: Status KYC baru.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kycStatus:
+                  type: string
+                  enum: *a2
+              required:
+                - kycStatus
+      responses:
+        "200":
+          description: Status KYC terbaru.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KycStatusResponse"
+        "403":
+          description: Bukan role admin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Body request tidak sesuai skema.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /webhooks/payments/{provider}:
+    post:
+      tags:
+        - Webhooks
+      summary: Notifikasi pembayaran dari provider
+      description: "Tanpa sesi dan di luar CORS: yang memanggilnya server provider. Autentikasinya
+        HMAC-SHA256 hex atas `{timestamp}.{rawBody}` dengan kunci PAYMENT_WEBHOOK_SECRET,
+        dibandingkan secara timing-safe. Timestamp di luar toleransi ditolak. Idempoten berdasarkan
+        eventId. Event yang tidak relevan tetap dijawab 200 supaya provider tidak mengulang terus."
+      parameters:
+        - schema:
+            type: string
+            example: qris
+          required: true
+          name: provider
+          in: path
+        - schema:
+            type: string
+            description: HMAC-SHA256 hex. Nama header masih placeholder sampai provider ditentukan.
+          required: true
+          name: x-signature
+          in: header
+        - schema:
+            type: string
+            description: Detik unix saat request dibuat.
+            example: "1754812800"
+          required: true
+          name: x-timestamp
+          in: header
+      requestBody:
+        description: Payload event provider.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                eventId:
+                  type: string
+                  example: evt_01H
+                eventType:
+                  type: string
+                  example: payment.succeeded
+                reference:
+                  type: string
+                  example: qris-3f8c
+                amount:
+                  type: string
+                  pattern: ^\d+$
+                  description: Nominal rupiah, bilangan bulat sebagai string.
+                  example: "12000000"
+                paidAt:
+                  type: string
+                  format: date-time
+                  description: ISO 8601 UTC.
+                  example: 2026-08-08T02:00:00.000Z
+              required:
+                - eventId
+                - eventType
+                - reference
+                - amount
+      responses:
+        "200":
+          description: Event diterima, termasuk yang diabaikan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentWebhookResponse"
+        "400":
+          description: Body bukan JSON valid atau nama provider tidak valid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Signature tidak cocok, tidak ada, atau timestamp di luar toleransi.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Kondisi resource tidak mengizinkan aksi ini.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

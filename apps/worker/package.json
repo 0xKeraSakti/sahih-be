@@ -1,0 +1,28 @@
+{
+  "name": "@sahih/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc --build",
+    "dev": "tsx watch src/index.ts",
+    "enqueue": "tsx src/dev/enqueue.ts",
+    "demo:pipeline": "tsx src/dev/demo-pipeline.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@sahih/agent": "workspace:*",
+    "@sahih/chain": "workspace:*",
+    "@sahih/db": "workspace:*",
+    "@sahih/helpers": "workspace:*",
+    "bullmq": "^5.28.1",
+    "drizzle-orm": "^0.36.4",
+    "ioredis": "^5.4.1",
+    "viem": "^2.37.12",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}

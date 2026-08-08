@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    "packages/helpers": { "entry": ["src/index.ts"], "project": ["src/**/*.ts"] },
+    "packages/db": {
+      "entry": ["src/index.ts", "drizzle.config.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "packages/chain": { "entry": ["src/index.ts", "src/abi/index.ts"], "project": ["src/**/*.ts"] },
+    "packages/agent": {
+      "entry": ["src/index.ts", "src/cli.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/worker": { "entry": ["src/index.ts"], "project": ["src/**/*.ts"] },
+    "apps/api": { "entry": ["src/server.ts", "src/app.ts"], "project": ["src/**/*.ts"] },
+    "apps/indexer": {
+      "entry": ["ponder.config.ts", "ponder.schema.ts", "src/**/*.ts"],
+      "project": ["**/*.ts"]
+    }
+  }
+}
